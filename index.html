@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BigQuery Cost Intelligence</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<style>
+:root {
+  --bg: #f7f8fc;
+  --surface: #ffffff;
+  --surface2: #f1f3f9;
+  --border: #e4e7ef;
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --text-muted: #9ca3af;
+  --accent: #4f46e5;
+  --accent-soft: #eef2ff;
+  --green: #10b981;
+  --green-soft: #d1fae5;
+  --red: #ef4444;
+  --red-soft: #fee2e2;
+  --yellow: #f59e0b;
+  --yellow-soft: #fef3c7;
+  --blue: #3b82f6;
+  --blue-soft: #dbeafe;
+  --purple: #8b5cf6;
+  --purple-soft: #ede9fe;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --shadow: 0 1px 4px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.06);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text-primary); min-height: 100vh; }
+
+/* ── Layout ── */
+.app-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  display: flex; align-items: center; justify-content: space-between;
+  height: 56px; position: sticky; top: 0; z-index: 100;
+}
+.app-title { font-size: 15px; font-weight: 700; color: var(--text-primary); letter-spacing: -.3px; }
+.app-title span { color: var(--accent); }
+.header-meta { display: flex; align-items: center; gap: 12px; }
+.refresh-badge {
+  font-size: 11px; color: var(--text-muted); background: var(--surface2);
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  padding: 3px 10px; display: flex; align-items: center; gap: 5px;
+}
+.refresh-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.refresh-dot.stale { background: var(--yellow); }
+
+.tab-nav {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  display: flex; gap: 0;
+}
+.tab-btn {
+  padding: 14px 20px; font-size: 13px; font-weight: 500;
+  color: var(--text-secondary); border: none; background: none;
+  cursor: pointer; border-bottom: 2px solid transparent;
+  transition: color .15s, border-color .15s; white-space: nowrap;
+}
+.tab-btn:hover { color: var(--text-primary); }
+.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+.page { display: none; padding: 28px; max-width: 1280px; margin: 0 auto; }
+.page.active { display: block; }
+
+/* ── KPI Strip ── */
+.kpi-strip { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
+.kpi-chip {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 16px 22px;
+  min-width: 160px; flex: 1; box-shadow: var(--shadow-sm);
+}
+.kpi-chip .label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+.kpi-chip .value { font-size: 24px; font-weight: 800; color: var(--text-primary); letter-spacing: -.5px; line-height: 1; }
+.kpi-chip .delta-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.kpi-chip .sub { font-size: 11px; color: var(--text-muted); }
+
+/* ── Pills / Badges ── */
+.pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: var(--radius-pill);
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.pill-up   { background: var(--red-soft);    color: var(--red);    }
+.pill-down { background: var(--green-soft);  color: var(--green);  }
+.pill-neutral { background: var(--surface2); color: var(--text-secondary); }
+.pill-blue   { background: var(--blue-soft);   color: var(--blue);   }
+.pill-purple { background: var(--purple-soft); color: var(--purple); }
+.pill-yellow { background: var(--yellow-soft); color: var(--yellow); }
+.pill-green  { background: var(--green-soft);  color: var(--green);  }
+.pill-red    { background: var(--red-soft);    color: var(--red);    }
+.pill-accent { background: var(--accent-soft); color: var(--accent); }
+
+/* ── Cards ── */
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px 22px;
+  box-shadow: var(--shadow-sm);
+}
+.card-title {
+  font-size: 13px; font-weight: 700; color: var(--text-primary);
+  margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between;
+}
+.card-title .sub { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
+/* ── Grid ── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.col-span-2 { grid-column: span 2; }
+@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .col-span-2 { grid-column: span 1; } }
+
+/* ── Insight Strip ── */
+.insight-strip { display: flex; flex-direction: column; gap: 8px; }
+.insight-item {
+  display: flex; align-items: flex-start; gap: 10px;
+  background: var(--accent-soft); border: 1px solid #c7d2fe;
+  border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13px; color: #3730a3;
+}
+.insight-item .icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+
+/* ── Identity List ── */
+.identity-list { display: flex; flex-direction: column; gap: 8px; }
+.identity-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface);
+  transition: background .1s; cursor: pointer;
+}
+.identity-row:hover { background: var(--surface2); }
+.identity-avatar {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent);
+  font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; text-transform: uppercase;
+}
+.identity-avatar.sa { background: var(--purple-soft); color: var(--purple); }
+.identity-info { flex: 1; min-width: 0; }
+.identity-name { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.identity-sub  { font-size: 11px; color: var(--text-muted); }
+.identity-cost { text-align: right; }
+.identity-cost .amount { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+.identity-cost .delta  { font-size: 11px; }
+
+/* ── Query Cards ── */
+.query-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px;
+  cursor: pointer; transition: box-shadow .15s;
+}
+.query-card:hover { box-shadow: var(--shadow); }
+.query-preview {
+  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-size: 11px; color: var(--text-secondary);
+  background: var(--surface2); border-radius: 6px;
+  padding: 8px 10px; margin: 8px 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.query-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.query-stat { font-size: 11px; color: var(--text-muted); }
+.query-stat strong { color: var(--text-primary); }
+.opt-box {
+  margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px;
+  display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap;
+}
+.opt-icon { font-size: 18px; flex-shrink: 0; margin-top: 2px; }
+.opt-body { flex: 1; min-width: 0; }
+.opt-action { font-size: 12px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; }
+.opt-alt { font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
+.opt-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.pill-savings { background: #dcfce7; color: #166534; }
+.pill-critical { background: #fee2e2; color: #991b1b; }
+.pill-high     { background: #fef3c7; color: #92400e; }
+.pill-medium   { background: #f0f9ff; color: #0c4a6e; }
+.pill-effort-low  { background: #f0fdf4; color: #15803d; }
+.pill-effort-med  { background: #fff7ed; color: #9a3412; }
+.pill-effort-high { background: #fef2f2; color: #b91c1c; }
+.savings-banner {
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border: 1px solid #bbf7d0; border-radius: var(--radius);
+  padding: 12px 16px; margin-bottom: 16px;
+  display: flex; align-items: center; gap: 12px;
+}
+.savings-banner-num { font-size: 22px; font-weight: 800; color: #166534; }
+.savings-banner-label { font-size: 12px; color: #15803d; }
+
+/* ── Filter Bar ── */
+.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+.filter-pill {
+  padding: 5px 14px; border-radius: var(--radius-pill);
+  font-size: 12px; font-weight: 500; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-secondary);
+  cursor: pointer; transition: all .15s; white-space: nowrap;
+}
+.filter-pill:hover { border-color: var(--accent); color: var(--accent); }
+.filter-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* ── Table ── */
+.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.data-table th {
+  padding: 9px 12px; text-align: left; font-size: 11px; font-weight: 600;
+  color: var(--text-muted); text-transform: uppercase; letter-spacing: .4px;
+  border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.data-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.data-table tr:last-child td { border-bottom: none; }
+.data-table tr:hover td { background: var(--surface2); }
+.data-table .num { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* ── Modal ── */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.4);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000; display: none;
+}
+.modal-overlay.open { display: flex; }
+.modal-box {
+  background: var(--surface); border-radius: var(--radius);
+  padding: 24px; max-width: 700px; width: 90%; max-height: 80vh;
+  overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.2);
+}
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-muted); }
+.query-full {
+  font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px;
+  background: var(--surface2); border-radius: var(--radius-sm);
+  padding: 14px; white-space: pre-wrap; word-break: break-all;
+  max-height: 300px; overflow-y: auto; color: var(--text-secondary);
+}
+
+/* ── Loading ── */
+.loading-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 300px; gap: 12px; color: var(--text-muted);
+}
+.spinner {
+  width: 32px; height: 32px; border: 3px solid var(--border);
+  border-top-color: var(--accent); border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.error-state {
+  background: var(--red-soft); border: 1px solid #fca5a5;
+  border-radius: var(--radius); padding: 20px; margin: 20px 0;
+  color: var(--red); font-size: 13px; text-align: center;
+}
+
+/* ── Sparkline canvas ── */
+.sparkline { display: inline-block; vertical-align: middle; }
+
+/* ── Rank number ── */
+.rank-num {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--surface2); color: var(--text-muted);
+  font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.rank-num.top { background: var(--yellow-soft); color: var(--yellow); }
+
+/* ── Footer ── */
+.dash-footer {
+  text-align: center; padding: 20px; font-size: 11px; color: var(--text-muted);
+  border-top: 1px solid var(--border); margin-top: 32px;
+}
+
+/* ── Section heading ── */
+.section-label {
+  font-size: 11px; font-weight: 700; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: .5px; margin-bottom: 10px;
+}
+
+/* ── Governance alert bar ── */
+.gov-bar {
+  background: var(--yellow-soft); border: 1px solid #fcd34d;
+  border-radius: var(--radius-sm); padding: 10px 14px;
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+  font-size: 12px; color: #92400e;
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="app-header">
+  <div class="app-title">BigQuery <span>Cost Intelligence</span></div>
+  <div class="header-meta">
+    <div class="refresh-badge" id="refresh-badge">
+      <div class="refresh-dot stale" id="refresh-dot"></div>
+      <span id="refresh-label">Loading…</span>
+    </div>
+    <button onclick="loadData(true)" style="
+      font-size:12px; padding:5px 14px; border-radius:999px;
+      background:var(--accent); color:#fff; border:none; cursor:pointer; font-weight:600;
+    ">↺ Refresh</button>
+  </div>
+</header>
+
+<!-- Tab Nav -->
+<nav class="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('exec', this)">Executive Overview</button>
+  <button class="tab-btn" onclick="switchTab('iam', this)">IAM Drilldown</button>
+  <button class="tab-btn" onclick="switchTab('query', this)">Query Explorer</button>
+</nav>
+
+<!-- ══════════════════════════════════════════════════ -->
+<!-- PAGE 1: EXECUTIVE OVERVIEW                        -->
+<!-- ══════════════════════════════════════════════════ -->
+<div class="page active" id="page-exec">
+  <div id="exec-loading" class="loading-state"><div class="spinner"></div><div>Loading dashboard data…</div></div>
+  <div id="exec-content" style="display:none">
+
+    <!-- KPI Strip -->
+    <div class="kpi-strip" id="kpi-strip"></div>
+
+    <!-- Row 1: Trend + Drivers -->
+    <div class="grid-2" style="margin-bottom:16px">
+      <div class="card col-span-2" id="trend-card">
+        <div class="card-title">Monthly BigQuery spend <span class="sub" id="trend-months"></span></div>
+        <canvas id="trend-chart" height="90"></canvas>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:16px">
+      <!-- Top cost drivers -->
+      <div class="card">
+        <div class="card-title">Top cost drivers this month</div>
+        <div class="identity-list" id="top-drivers-list"></div>
+      </div>
+      <!-- Top spike contributors -->
+      <div class="card">
+        <div class="card-title">Largest month-over-month increases</div>
+        <div class="identity-list" id="top-spikes-list"></div>
+      </div>
+    </div>
+
+    <!-- Insight strip -->
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-title">Key insights <span class="sub">Auto-generated from data</span></div>
+      <div class="insight-strip" id="insight-strip"></div>
+    </div>
+
+    <!-- Governance governance bar -->
+    <div id="gov-alert-bar"></div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════ -->
+<!-- PAGE 2: IAM DRILLDOWN                             -->
+<!-- ══════════════════════════════════════════════════ -->
+<div class="page" id="page-iam">
+  <div id="iam-loading" class="loading-state"><div class="spinner"></div><div>Loading…</div></div>
+  <div id="iam-content" style="display:none">
+
+    <!-- Filters -->
+    <div class="filter-bar" id="iam-filters">
+      <span style="font-size:12px;font-weight:600;color:var(--text-muted)">Month:</span>
+      <div id="month-filters" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+      <span style="font-size:12px;font-weight:600;color:var(--text-muted);margin-left:8px">Type:</span>
+      <button class="filter-pill active" data-type="all"   onclick="setTypeFilter('all',this)">All</button>
+      <button class="filter-pill"        data-type="human"           onclick="setTypeFilter('human',this)">Human</button>
+      <button class="filter-pill"        data-type="service_account" onclick="setTypeFilter('service_account',this)">Service Account</button>
+    </div>
+
+    <div class="grid-2">
+      <!-- Identity table -->
+      <div class="card col-span-2">
+        <div class="card-title">All IAM identities <span class="sub" id="iam-count"></span></div>
+        <div style="overflow-x:auto">
+          <table class="data-table" id="iam-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Identity</th>
+                <th>Type</th>
+                <th class="num">Total Cost</th>
+                <th class="num">Queries</th>
+                <th class="num">Cost/Query</th>
+                <th class="num">MoM Δ</th>
+                <th>Tags</th>
+              </tr>
+            </thead>
+            <tbody id="iam-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════ -->
+<!-- PAGE 3: QUERY EXPLORER                            -->
+<!-- ══════════════════════════════════════════════════ -->
+<div class="page" id="page-query">
+  <div id="query-loading" class="loading-state"><div class="spinner"></div><div>Loading…</div></div>
+  <div id="query-content" style="display:none">
+
+    <!-- Waste tag filters -->
+    <div class="filter-bar" id="query-filters">
+      <span style="font-size:12px;font-weight:600;color:var(--text-muted)">Filter:</span>
+      <button class="filter-pill active" onclick="setQueryFilter('all',this)">All queries</button>
+      <button class="filter-pill" onclick="setQueryFilter('repeated_culprit',this)">Repeated culprit</button>
+      <button class="filter-pill" onclick="setQueryFilter('large_scan',this)">Large scan</button>
+      <button class="filter-pill" onclick="setQueryFilter('costly_once',this)">One-time costly</button>
+    </div>
+
+    <div id="query-list"></div>
+  </div>
+</div>
+
+<!-- Footer -->
+<div class="dash-footer">
+  User-level and query-level costs are allocated estimates derived from BigQuery job metadata (INFORMATION_SCHEMA.JOBS).<br>
+  Cost formula: <code>bytes_processed × $5/TB</code> · Cache hits excluded · Refreshes automatically every 30 min
+</div>
+
+<!-- Query Modal -->
+<div class="modal-overlay" id="query-modal" onclick="closeModal(event)">
+  <div class="modal-box">
+    <div class="modal-header">
+      <strong style="font-size:14px">Full query text</strong>
+      <button class="modal-close" onclick="document.getElementById('query-modal').classList.remove('open')">✕</button>
+    </div>
+    <div id="modal-meta" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+    <pre class="query-full" id="modal-query-text"></pre>
+  </div>
+</div>
+
+<script>
+// ── Config ─────────────────────────────────────────────────────────────────
+const DATA_URL = 'https://storage.googleapis.com/bq-cost-dash-radixbi/dashboard_dataset.json';
+const REFRESH_MS = 30 * 60 * 1000; // 30 min
+
+// ── State ──────────────────────────────────────────────────────────────────
+let D = null;           // full dataset
+let trendChart = null;
+let iamMonthFilter = null;
+let iamTypeFilter = 'all';
+let queryWasteFilter = 'all';
+
+// ── Formatting ─────────────────────────────────────────────────────────────
+const fmtUSD = v => {
+  if (v == null || isNaN(v)) return '$0';
+  if (v >= 1000) return '$' + (v/1000).toFixed(1) + 'K';
+  if (v >= 1)    return '$' + v.toFixed(2);
+  return '$' + v.toFixed(4);
+};
+const fmtPct  = v => (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
+const fmtNum  = v => v == null ? '0' : v.toLocaleString();
+const initials = name => name ? name.split(/[\s@._-]+/).filter(Boolean).slice(0,2).map(p=>p[0].toUpperCase()).join('') : '?';
+
+// ── Pill helper ─────────────────────────────────────────────────────────────
+const deltaPill = (v, showVal=true) => {
+  if (v === 0 || v == null) return '';
+  const cls = v > 0 ? 'pill-up' : 'pill-down';
+  const arrow = v > 0 ? '↑' : '↓';
+  const txt = showVal ? `${arrow} ${fmtUSD(Math.abs(v))}` : `${arrow} ${Math.abs(v).toFixed(1)}%`;
+  return `<span class="pill ${cls}">${txt}</span>`;
+};
+
+const wastePill = tag => {
+  const map = {
+    repeated_culprit: ['pill-red',    'Repeated culprit'],
+    large_scan:       ['pill-yellow', 'Large scan'],
+    costly_once:      ['pill-purple', 'One-time costly'],
+    normal:           ['pill-neutral','Normal'],
+  };
+  const [cls, label] = map[tag] || ['pill-neutral', tag];
+  return `<span class="pill ${cls}">${label}</span>`;
+};
+
+const typePill = t => t === 'service_account'
+  ? `<span class="pill pill-purple">Service acct</span>`
+  : `<span class="pill pill-blue">Human</span>`;
+
+// ── Data load ──────────────────────────────────────────────────────────────
+async function loadData(manual = false) {
+  const dot   = document.getElementById('refresh-dot');
+  const label = document.getElementById('refresh-label');
+  dot.classList.add('stale');
+  label.textContent = 'Fetching…';
+
+  try {
+    const cacheBust = Date.now();
+    const resp = await fetch(`${DATA_URL}?cb=${cacheBust}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    D = await resp.json();
+
+    const ts = new Date(D.generated_at);
+    label.textContent = 'Updated ' + ts.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    dot.classList.remove('stale');
+
+    renderAll();
+  } catch (err) {
+    label.textContent = 'Error loading data';
+    dot.style.background = 'var(--red)';
+    showError(err.message);
+    console.error(err);
+  }
+}
+
+function showError(msg) {
+  ['exec','iam','query'].forEach(p => {
+    const el = document.getElementById(`${p}-loading`);
+    if (el) el.innerHTML = `<div class="error-state">⚠ Could not load data: ${msg}<br><small>Check GCS bucket permissions and CORS config.</small></div>`;
+  });
+}
+
+// ── Render all pages ───────────────────────────────────────────────────────
+function renderAll() {
+  renderExec();
+  if (document.getElementById('page-iam').classList.contains('active')) renderIAM();
+  if (document.getElementById('page-query').classList.contains('active')) renderQueryExplorer();
+}
+
+// ══════════════════════════════════════════════════════
+// PAGE 1 — Executive Overview
+// ══════════════════════════════════════════════════════
+function renderExec() {
+  document.getElementById('exec-loading').style.display = 'none';
+  document.getElementById('exec-content').style.display = 'block';
+
+  const m = D.mom_change_pct;
+
+  // ── KPI strip ──
+  const kpis = [
+    { label: 'Total spend ' + D.latest_month, value: fmtUSD(D.total_cost),
+      delta: m, sub: m !== 0 ? `vs ${D.prev_month}` : 'no prior month' },
+    { label: 'MoM change', value: (m >= 0 ? '+' : '') + m.toFixed(1) + '%',
+      cls: m > 5 ? 'pill-up' : m < -5 ? 'pill-down' : 'pill-neutral',
+      sub: m > 0 ? 'Cost increased' : m < 0 ? 'Cost decreased' : 'Flat' },
+    { label: 'Top cost driver', value: D.top_driver_name.split('@')[0],
+      sub: fmtUSD(D.top_driver_cost) + ' this month' },
+    { label: 'Top spike driver', value: D.spike_driver_name === 'N/A' ? '—' : D.spike_driver_name.split('@')[0],
+      sub: D.spike_driver_cost > 0 ? '+' + fmtUSD(D.spike_driver_cost) + ' MoM' : 'No spike detected' },
+    { label: 'Savings opportunity', value: fmtUSD(D.savings_estimate),
+      sub: 'From waste-tagged queries' },
+    { label: 'SA spend share', value: D.sa_share_pct.toFixed(0) + '%',
+      sub: 'Service account portion' },
+  ];
+
+  document.getElementById('kpi-strip').innerHTML = kpis.map(k => `
+    <div class="kpi-chip">
+      <div class="label">${k.label}</div>
+      <div class="value">${k.value}</div>
+      <div class="delta-row">
+        ${k.delta != null ? deltaPill(k.delta, false) : k.cls ? `<span class="pill ${k.cls}">${k.sub}</span>` : `<span class="sub">${k.sub}</span>`}
+        ${k.delta != null ? `<span class="sub">${k.sub}</span>` : ''}
+      </div>
+    </div>`).join('');
+
+  // ── Monthly trend chart ──
+  const trend = D.monthly_trend;
+  document.getElementById('trend-months').textContent = trend.length + ' months';
+
+  const labels = trend.map(t => t.month);
+  const costs  = trend.map(t => t.total_cost);
+
+  if (trendChart) trendChart.destroy();
+  const ctx = document.getElementById('trend-chart').getContext('2d');
+  // Pre-compute MoM % for each point
+  const momPct = costs.map((c, i) => {
+    if (i === 0) return null;
+    const prev = costs[i - 1];
+    return prev > 0 ? ((c - prev) / prev * 100) : null;
+  });
+
+  trendChart = new Chart(ctx, {
+    type: 'line',
+    plugins: [ChartDataLabels],
+    data: {
+      labels,
+      datasets: [{
+        label: 'Monthly cost ($)',
+        data: costs,
+        borderColor: '#4f46e5',
+        backgroundColor: 'rgba(79,70,229,.08)',
+        borderWidth: 2.5,
+        pointRadius: 5,
+        pointHoverRadius: 7,
+        pointBackgroundColor: '#4f46e5',
+        fill: true,
+        tension: 0.35,
+      }]
+    },
+    options: {
+      responsive: true,
+      layout: { padding: { top: 48 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: { label: ctx => ' ' + fmtUSD(ctx.parsed.y) }
+        },
+        datalabels: {
+          align: 'top',
+          anchor: 'end',
+          offset: 6,
+          formatter: (value, ctx) => {
+            const i = ctx.dataIndex;
+            const pct = momPct[i];
+            const amtLine = fmtUSD(value);
+            const pctLine = pct === null ? '' :
+              (pct >= 0 ? '↑ +' : '↓ ') + Math.abs(pct).toFixed(1) + '%';
+            return pctLine ? amtLine + '\n' + pctLine : amtLine;
+          },
+          color: (ctx) => {
+            const i = ctx.dataIndex;
+            const pct = momPct[i];
+            if (pct === null) return '#4f46e5';
+            return pct > 0 ? '#dc2626' : '#16a34a';
+          },
+          font: { weight: 'bold', size: 11 },
+          textAlign: 'center',
+          clip: false,
+        }
+      },
+      scales: {
+        y: {
+          ticks: { callback: v => fmtUSD(v), font: { size: 11 } },
+          grid: { color: '#f1f3f9' }
+        },
+        x: { ticks: { font: { size: 11 } }, grid: { display: false } }
+      }
+    }
+  });
+
+  // ── Top drivers ──
+  document.getElementById('top-drivers-list').innerHTML = D.top_identities.slice(0,6).map((u,i) => `
+    <div class="identity-row">
+      <div class="rank-num ${i<3?'top':''}">${i+1}</div>
+      <div class="identity-avatar ${u.identity_type==='service_account'?'sa':''}">${initials(u.display_name)}</div>
+      <div class="identity-info">
+        <div class="identity-name">${u.display_name}</div>
+        <div class="identity-sub">${u.team} · ${fmtNum(u.query_count)} queries</div>
+      </div>
+      <div class="identity-cost">
+        <div class="amount">${fmtUSD(u.total_cost)}</div>
+        <div class="delta">${u.mom_delta !== 0 ? deltaPill(u.mom_delta) : ''}</div>
+      </div>
+    </div>`).join('');
+
+  // ── Top spikes ──
+  document.getElementById('top-spikes-list').innerHTML = (D.top_spikes.length
+    ? D.top_spikes.slice(0,6)
+    : D.top_identities.slice(0,6)
+  ).map((u,i) => {
+    const delta = u.mom_delta ?? (u.mom_delta || 0);
+    const name  = u.display_name;
+    const team  = u.team || u.team_name || '';
+    const cost  = u.cur_cost ?? u.total_cost;
+    const pct   = u.mom_pct ?? u.mom_pct;
+    return `
+    <div class="identity-row">
+      <div class="rank-num ${i<3?'top':''}">${i+1}</div>
+      <div class="identity-avatar ${(u.identity_type||'').includes('service')?'sa':''}">${initials(name)}</div>
+      <div class="identity-info">
+        <div class="identity-name">${name}</div>
+        <div class="identity-sub">${team} · ${u.spike_contrib_pct != null ? u.spike_contrib_pct.toFixed(0)+'% of spike' : ''}</div>
+      </div>
+      <div class="identity-cost">
+        <div class="amount">${fmtUSD(cost)}</div>
+        <div class="delta">${delta > 0 ? deltaPill(delta) : ''}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // ── Insights ──
+  document.getElementById('insight-strip').innerHTML = D.insights.map(ins => `
+    <div class="insight-item"><div class="icon">→</div><div>${ins}</div></div>`).join('');
+
+  // ── Gov bar ──
+  if (D.savings_estimate > 0) {
+    document.getElementById('gov-alert-bar').innerHTML = `
+      <div class="gov-bar">
+        ⚠ <strong>${fmtUSD(D.savings_estimate)} estimated avoidable spend</strong> detected from repeated scan-heavy queries.
+        Switch to the Query Explorer tab to review and act.
+      </div>`;
+  }
+}
+
+// ══════════════════════════════════════════════════════
+// PAGE 2 — IAM Drilldown
+// ══════════════════════════════════════════════════════
+function renderIAM() {
+  document.getElementById('iam-loading').style.display = 'none';
+  document.getElementById('iam-content').style.display = 'block';
+
+  // Build month filter pills
+  const months = [...new Set(D.all_identity_months.map(r => r.month))].sort();
+  if (!iamMonthFilter) iamMonthFilter = D.latest_month;
+
+  document.getElementById('month-filters').innerHTML = months.map(m => `
+    <button class="filter-pill ${m === iamMonthFilter ? 'active' : ''}"
+      onclick="setMonthFilter('${m}', this)">${m}</button>`).join('');
+
+  renderIAMTable();
+}
+
+function setMonthFilter(m, btn) {
+  iamMonthFilter = m;
+  document.querySelectorAll('#month-filters .filter-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderIAMTable();
+}
+
+function setTypeFilter(t, btn) {
+  iamTypeFilter = t;
+  document.querySelectorAll('[data-type]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderIAMTable();
+}
+
+function renderIAMTable() {
+  let rows = D.all_identity_months.filter(r => r.month === iamMonthFilter);
+  if (iamTypeFilter !== 'all') rows = rows.filter(r => r.identity_type === iamTypeFilter);
+  rows = [...rows].sort((a,b) => b.total_cost - a.total_cost);
+
+  // Compute MoM for table
+  const prevRows = D.all_identity_months.filter(r => r.month === D.prev_month);
+  const prevMap  = Object.fromEntries(prevRows.map(r => [r.email, r.total_cost]));
+
+  document.getElementById('iam-count').textContent = rows.length + ' identities';
+
+  document.getElementById('iam-tbody').innerHTML = rows.map((r, i) => {
+    const prev    = prevMap[r.email] || 0;
+    const delta   = r.total_cost - prev;
+    const deltaPct = prev > 0 ? (delta / prev * 100) : 0;
+    const tags = [];
+    if (r.costly_queries > 0) tags.push(`<span class="pill pill-red">${r.costly_queries} costly</span>`);
+    if (r.identity_type === 'service_account') tags.push(`<span class="pill pill-purple">SA</span>`);
+    if (Math.abs(deltaPct) > 50 && prev > 0) tags.push(`<span class="pill pill-yellow">Spike</span>`);
+
+    return `<tr>
+      <td><div class="rank-num ${i<3?'top':''}" style="margin:auto">${i+1}</div></td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="identity-avatar ${r.identity_type==='service_account'?'sa':''}" style="width:28px;height:28px;font-size:11px">${initials(r.display_name)}</div>
+          <div>
+            <div style="font-weight:600;font-size:12.5px">${r.display_name}</div>
+            <div style="font-size:11px;color:var(--text-muted)">${r.email}</div>
+          </div>
+        </div>
+      </td>
+      <td>${typePill(r.identity_type)}</td>
+      <td class="num" style="font-weight:700">${fmtUSD(r.total_cost)}</td>
+      <td class="num">${fmtNum(r.query_count)}</td>
+      <td class="num">${fmtUSD(r.cost_per_query)}</td>
+      <td class="num">${delta !== 0 ? deltaPill(delta) : '<span style="color:var(--text-muted)">—</span>'}</td>
+      <td>${tags.join(' ') || '<span style="color:var(--text-muted);font-size:11px">—</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════════
+// PAGE 3 — Query Explorer
+// ══════════════════════════════════════════════════════
+function renderQueryExplorer() {
+  document.getElementById('query-loading').style.display = 'none';
+  document.getElementById('query-content').style.display = 'block';
+  renderQueryList();
+}
+
+function setQueryFilter(tag, btn) {
+  queryWasteFilter = tag;
+  document.querySelectorAll('#query-filters .filter-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderQueryList();
+}
+
+function optPriorityPill(p) {
+  const m = {Critical:'pill-critical', High:'pill-high', Medium:'pill-medium'};
+  return `<span class="pill ${m[p]||'pill-neutral'}" style="font-size:10px">${p} priority</span>`;
+}
+function optEffortPill(e) {
+  const m = {Low:'pill-effort-low', Medium:'pill-effort-med', High:'pill-effort-high'};
+  return `<span class="pill ${m[e]||'pill-neutral'}" style="font-size:10px">${e} effort</span>`;
+}
+function optIcon(p) {
+  if (p==='Critical') return '🔴';
+  if (p==='High')     return '🟠';
+  return '🟡';
+}
+
+function renderQueryList() {
+  let queries = [...D.top_queries];
+  if (queryWasteFilter !== 'all') queries = queries.filter(q => q.waste_tag === queryWasteFilter);
+
+  // Savings banner
+  const totalSavings = D.total_potential_savings || queries.reduce((s,q)=>s+(q.optimization?.estimated_savings||0),0);
+  const banner = totalSavings > 0 ? `
+    <div class="savings-banner">
+      <span style="font-size:24px">💡</span>
+      <div>
+        <div class="savings-banner-num">~${fmtUSD(totalSavings)} potential savings</div>
+        <div class="savings-banner-label">Estimated across ${queries.length} expensive query patterns — based on optimization recommendations below</div>
+      </div>
+    </div>` : '';
+
+  document.getElementById('query-list').innerHTML = banner + (queries.map((q, i) => {
+    const opt = q.optimization || {};
+    const bulletsHtml = (opt.bullets||[]).map(b =>
+      `<li style="margin-bottom:4px">${escHtml(b)}</li>`).join('');
+    const sqlHtml = opt.sql_example
+      ? `<details style="margin-top:8px">
+           <summary style="font-size:11px;font-weight:600;color:#15803d;cursor:pointer;user-select:none">Show SQL example</summary>
+           <pre style="margin:6px 0 0;font-size:10.5px;background:#f0fff4;border:1px solid #bbf7d0;border-radius:6px;padding:10px;overflow-x:auto;white-space:pre;color:#14532d">${escHtml(opt.sql_example)}</pre>
+         </details>` : '';
+
+    const optSection = opt.headline ? `
+      <div class="opt-box">
+        <div class="opt-icon">${optIcon(opt.priority)}</div>
+        <div class="opt-body">
+          <div class="opt-action">${escHtml(opt.headline)}</div>
+          <ul style="margin:6px 0 0 0;padding-left:18px;font-size:11.5px;color:var(--text-secondary);line-height:1.6">
+            ${bulletsHtml}
+          </ul>
+          ${sqlHtml}
+          <div class="opt-pills" style="margin-top:8px">
+            ${optPriorityPill(opt.priority)}
+            ${optEffortPill(opt.effort)}
+            <span class="pill pill-savings" style="font-size:10px">Save ~${fmtUSD(opt.estimated_savings)} (${opt.savings_pct}%)</span>
+          </div>
+        </div>
+      </div>` : '';
+
+    return `
+    <div class="query-card">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+            <div class="rank-num ${i<3?'top':''}">${i+1}</div>
+            <strong style="font-size:13px">${q.primary_user}</strong>
+
+            ${wastePill(q.waste_tag)}
+          </div>
+          <div class="query-preview" style="cursor:pointer" onclick="openModal(${i})" title="Click to see full query">${escHtml(q.query_preview)}…</div>
+          <div class="query-meta">
+            <span class="query-stat">Cost: <strong>${fmtUSD(q.total_cost)}</strong></span>
+            <span style="color:var(--text-muted)">·</span>
+            <span class="query-stat">Runs: <strong>${fmtNum(q.execution_count)}</strong></span>
+            <span style="color:var(--text-muted)">·</span>
+            <span class="query-stat">Avg: <strong>${fmtUSD(q.avg_cost)}</strong></span>
+            <span style="color:var(--text-muted)">·</span>
+            <span class="query-stat">Data: <strong>${q.total_bytes_gb.toFixed(1)} GB</strong></span>
+            <span style="color:var(--text-muted)">·</span>
+            <span class="query-stat">Last seen: <strong>${q.last_seen}</strong></span>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <div style="font-size:20px;font-weight:800;color:var(--text-primary)">${fmtUSD(q.total_cost)}</div>
+          <div style="font-size:11px;color:var(--text-muted)">${fmtNum(q.execution_count)}× executed</div>
+          <button onclick="openModal(${i})" style="margin-top:6px;font-size:10px;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--text-secondary)">View SQL</button>
+        </div>
+      </div>
+      ${optSection}
+    </div>`;
+  }).join('') || '<div style="padding:40px;text-align:center;color:var(--text-muted)">No queries match this filter.</div>');
+}
+
+function openModal(idx) {
+  let queries = [...D.top_queries];
+  if (queryWasteFilter !== 'all') queries = queries.filter(q => q.waste_tag === queryWasteFilter);
+  const q = queries[idx];
+  if (!q) return;
+  document.getElementById('modal-query-text').textContent = q.full_query || q.representative_query || q.query_preview || '(query text not available)';
+  const opt = q.optimization || {};
+  const modalBullets = (opt.bullets||[]).map(b => `<li style="margin-bottom:5px">${escHtml(b)}</li>`).join('');
+  const modalSql = opt.sql_example
+    ? `<div style="margin-top:10px">
+         <div style="font-size:10px;font-weight:700;color:#166534;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">SQL Example</div>
+         <pre style="font-size:10.5px;background:#f0fff4;border:1px solid #bbf7d0;border-radius:6px;padding:10px;overflow-x:auto;white-space:pre;color:#14532d;margin:0">${escHtml(opt.sql_example)}</pre>
+       </div>` : '';
+  const optHtml = opt.headline ? `
+    <div style="margin-top:16px;padding:14px;background:#f0fdf4;border-radius:10px;border:1px solid #bbf7d0">
+      <div style="font-size:10px;font-weight:700;color:#166534;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px">Optimization Recommendation</div>
+      <div style="font-size:13px;font-weight:700;color:#15803d;margin-bottom:8px">${escHtml(opt.headline)}</div>
+      <ul style="margin:0 0 10px 0;padding-left:18px;font-size:12px;color:#166534;line-height:1.7">${modalBullets}</ul>
+      ${modalSql}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+        ${optPriorityPill(opt.priority)}
+        ${optEffortPill(opt.effort)}
+        <span class="pill pill-savings" style="font-size:10px">~${fmtUSD(opt.estimated_savings)} savings (${opt.savings_pct}%)</span>
+      </div>
+    </div>` : '';
+  document.getElementById('modal-meta').innerHTML = `
+    ${wastePill(q.waste_tag)}
+    <span class="pill pill-blue">Cost: ${fmtUSD(q.total_cost)}</span>
+    <span class="pill pill-neutral">${fmtNum(q.execution_count)} runs</span>
+    <span class="pill pill-neutral">${q.total_bytes_gb.toFixed(1)} GB scanned</span>
+    <span class="pill pill-neutral">${q.primary_user}</span>
+    ${optHtml}
+  `;
+  document.getElementById('query-modal').classList.add('open');
+}
+
+function closeModal(e) {
+  if (e.target.id === 'query-modal') document.getElementById('query-modal').classList.remove('open');
+}
+
+// ── Tab switching ──────────────────────────────────────────────────────────
+function switchTab(tab, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('page-' + tab).classList.add('active');
+
+  if (!D) return;
+  if (tab === 'iam')   renderIAM();
+  if (tab === 'query') renderQueryExplorer();
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+const escHtml = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+loadData();
+setInterval(() => loadData(), REFRESH_MS);
+</script>
+</body>
+</html>
