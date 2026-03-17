@@ -3,413 +3,625 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BigQuery Cost Intelligence</title>
+<title>BigQuery Cost Intelligence — Radix</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <style>
+/* ── Design tokens ─────────────────────────────────────────────────────────── */
 :root {
-  --bg: #f7f8fc;
-  --surface: #ffffff;
-  --surface2: #f1f3f9;
-  --border: #e4e7ef;
-  --text-primary: #111827;
-  --text-secondary: #6b7280;
-  --text-muted: #9ca3af;
-  --accent: #4f46e5;
-  --accent-soft: #eef2ff;
-  --green: #10b981;
-  --green-soft: #d1fae5;
-  --red: #ef4444;
-  --red-soft: #fee2e2;
-  --yellow: #f59e0b;
-  --yellow-soft: #fef3c7;
-  --blue: #3b82f6;
-  --blue-soft: #dbeafe;
-  --purple: #8b5cf6;
-  --purple-soft: #ede9fe;
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 20px;
+  /* Radix brand palette */
+  --bg:             #06060f;
+  --surface:        #0d0d1f;
+  --surface2:       #13132c;
+  --surface3:       #1a1a3a;
+  --border:         rgba(255,255,255,.07);
+  --border-bright:  rgba(255,255,255,.13);
+  --border-accent:  rgba(0,93,255,.4);
+
+  --accent:         #005dff;
+  --accent-hover:   #1a6fff;
+  --accent-glow:    rgba(0,93,255,.22);
+  --accent-soft:    rgba(0,93,255,.09);
+
+  --green:          #00e5a0;
+  --green-soft:     rgba(0,229,160,.1);
+  --red:            #ff3860;
+  --red-soft:       rgba(255,56,96,.1);
+  --yellow:         #ffb547;
+  --yellow-soft:    rgba(255,181,71,.1);
+  --blue:           #5b9aff;
+  --blue-soft:      rgba(91,154,255,.1);
+  --purple:         #a78bfa;
+  --purple-soft:    rgba(167,139,250,.1);
+
+  --text-primary:   #eceeff;
+  --text-secondary: #8888aa;
+  --text-muted:     #44446a;
+
+  --radius-sm:   10px;
+  --radius:      16px;
+  --radius-lg:   24px;
+  --radius-xl:   32px;
   --radius-pill: 999px;
-  --shadow: 0 1px 4px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
-  --shadow-sm: 0 1px 3px rgba(0,0,0,.06);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+
+  --shadow:    0 8px 40px rgba(0,0,0,.7), 0 2px 8px rgba(0,0,0,.4);
+  --shadow-sm: 0 2px 16px rgba(0,0,0,.5);
+  --glow:      0 0 60px rgba(0,93,255,.18);
+
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-feature-settings: 'cv02','cv03','cv04','cv11';
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--text-primary); min-height: 100vh; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text-primary);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
 
-/* ── Layout ── */
+/* ── Header ─────────────────────────────────────────────────────────────────── */
 .app-header {
-  background: var(--surface);
+  background: rgba(6,6,15,.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border);
-  padding: 0 28px;
+  padding: 0 32px;
   display: flex; align-items: center; justify-content: space-between;
-  height: 56px; position: sticky; top: 0; z-index: 100;
+  height: 60px; position: sticky; top: 0; z-index: 200;
 }
-.app-title { font-size: 15px; font-weight: 700; color: var(--text-primary); letter-spacing: -.3px; }
-.app-title span { color: var(--accent); }
-.header-meta { display: flex; align-items: center; gap: 12px; }
+.header-left  { display: flex; align-items: center; gap: 14px; }
+.radix-mark {
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.wordmark {
+  display: flex; flex-direction: column; gap: 1px;
+  line-height: 1;
+}
+.wordmark-brand {
+  font-size: 11px; font-weight: 700; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--accent);
+}
+.wordmark-product {
+  font-size: 13px; font-weight: 600; color: var(--text-primary);
+  letter-spacing: -.2px;
+}
+.header-divider {
+  width: 1px; height: 28px;
+  background: var(--border-bright);
+}
+.header-meta { display: flex; align-items: center; gap: 10px; }
 .refresh-badge {
-  font-size: 11px; color: var(--text-muted); background: var(--surface2);
-  border: 1px solid var(--border); border-radius: var(--radius-pill);
-  padding: 3px 10px; display: flex; align-items: center; gap: 5px;
+  font-size: 11.5px; color: var(--text-secondary);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 5px 12px;
+  display: flex; align-items: center; gap: 6px;
+  font-weight: 500;
 }
-.refresh-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
-.refresh-dot.stale { background: var(--yellow); }
+.refresh-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  flex-shrink: 0;
+}
+.refresh-dot.stale { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+.btn-refresh {
+  font-size: 12px; padding: 6px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--accent); color: #fff;
+  border: none; cursor: pointer; font-weight: 600;
+  transition: background .15s, box-shadow .15s;
+  letter-spacing: .1px;
+}
+.btn-refresh:hover { background: var(--accent-hover); box-shadow: 0 0 20px var(--accent-glow); }
 
+/* ── Tab nav ────────────────────────────────────────────────────────────────── */
 .tab-nav {
-  background: var(--surface);
+  background: rgba(6,6,15,.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-bottom: 1px solid var(--border);
-  padding: 0 28px;
-  display: flex; gap: 0;
+  padding: 0 32px;
+  display: flex; align-items: center;
+  gap: 4px; height: 50px;
+  position: sticky; top: 60px; z-index: 190;
 }
 .tab-btn {
-  padding: 14px 20px; font-size: 13px; font-weight: 500;
-  color: var(--text-secondary); border: none; background: none;
-  cursor: pointer; border-bottom: 2px solid transparent;
-  transition: color .15s, border-color .15s; white-space: nowrap;
+  padding: 6px 18px; font-size: 12.5px; font-weight: 500;
+  color: var(--text-secondary); border: 1px solid transparent;
+  background: transparent; cursor: pointer;
+  border-radius: var(--radius-pill);
+  transition: all .18s; white-space: nowrap;
+  letter-spacing: .1px;
 }
-.tab-btn:hover { color: var(--text-primary); }
-.tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab-btn:hover { color: var(--text-primary); background: var(--surface2); }
+.tab-btn.active {
+  color: #fff; background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 0 20px var(--accent-glow);
+}
 
-.page { display: none; padding: 28px; max-width: 1280px; margin: 0 auto; }
+/* ── Page container ─────────────────────────────────────────────────────────── */
+.page { display: none; padding: 28px 32px; max-width: 1320px; margin: 0 auto; }
 .page.active { display: block; }
 
-/* ── KPI Strip ── */
-.kpi-strip { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 24px; }
+/* ── KPI strip ──────────────────────────────────────────────────────────────── */
+.kpi-strip { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px; }
 .kpi-chip {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); padding: 16px 22px;
-  min-width: 160px; flex: 1; box-shadow: var(--shadow-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px 24px 18px;
+  min-width: 170px; flex: 1;
+  position: relative; overflow: hidden;
+  transition: border-color .2s, box-shadow .2s;
 }
-.kpi-chip .label { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
-.kpi-chip .value { font-size: 24px; font-weight: 800; color: var(--text-primary); letter-spacing: -.5px; line-height: 1; }
-.kpi-chip .delta-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.kpi-chip::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--accent);
+  opacity: .7;
+}
+.kpi-chip:nth-child(2)::before { background: var(--green); }
+.kpi-chip:nth-child(5)::before { background: var(--green); }
+.kpi-chip:nth-child(6)::before { background: var(--purple); }
+.kpi-chip:hover {
+  border-color: var(--border-bright);
+  box-shadow: var(--glow);
+}
+.kpi-chip .label {
+  font-size: 10.5px; font-weight: 600; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: .7px; margin-bottom: 10px;
+}
+.kpi-chip .value {
+  font-size: 26px; font-weight: 800; color: var(--text-primary);
+  letter-spacing: -.8px; line-height: 1;
+}
+.kpi-chip .delta-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .kpi-chip .sub { font-size: 11px; color: var(--text-muted); }
 
-/* ── Pills / Badges ── */
+/* ── Pills ──────────────────────────────────────────────────────────────────── */
 .pill {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 10px; border-radius: var(--radius-pill);
   font-size: 11px; font-weight: 600; white-space: nowrap;
 }
-.pill-up   { background: var(--red-soft);    color: var(--red);    }
-.pill-down { background: var(--green-soft);  color: var(--green);  }
-.pill-neutral { background: var(--surface2); color: var(--text-secondary); }
-.pill-blue   { background: var(--blue-soft);   color: var(--blue);   }
-.pill-purple { background: var(--purple-soft); color: var(--purple); }
-.pill-yellow { background: var(--yellow-soft); color: var(--yellow); }
-.pill-green  { background: var(--green-soft);  color: var(--green);  }
-.pill-red    { background: var(--red-soft);    color: var(--red);    }
-.pill-accent { background: var(--accent-soft); color: var(--accent); }
+.pill-up      { background: var(--red-soft);    color: var(--red);    }
+.pill-down    { background: var(--green-soft);  color: var(--green);  }
+.pill-neutral { background: var(--surface3);    color: var(--text-secondary); }
+.pill-blue    { background: var(--blue-soft);   color: var(--blue);   }
+.pill-purple  { background: var(--purple-soft); color: var(--purple); }
+.pill-yellow  { background: var(--yellow-soft); color: var(--yellow); }
+.pill-green   { background: var(--green-soft);  color: var(--green);  }
+.pill-red     { background: var(--red-soft);    color: var(--red);    }
+.pill-accent  { background: var(--accent-soft); color: var(--accent); }
+.pill-savings  { background: var(--green-soft); color: var(--green); }
+.pill-critical { background: var(--red-soft);   color: var(--red); }
+.pill-high     { background: var(--yellow-soft);color: var(--yellow); }
+.pill-medium   { background: var(--blue-soft);  color: var(--blue); }
+.pill-effort-low  { background: var(--green-soft);  color: var(--green); }
+.pill-effort-med  { background: var(--yellow-soft); color: var(--yellow); }
+.pill-effort-high { background: var(--red-soft);    color: var(--red); }
 
-/* ── Cards ── */
+/* ── Cards ──────────────────────────────────────────────────────────────────── */
 .card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 20px 22px;
-  box-shadow: var(--shadow-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px 24px;
 }
 .card-title {
   font-size: 13px; font-weight: 700; color: var(--text-primary);
-  margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 18px;
+  display: flex; align-items: center; justify-content: space-between;
+  letter-spacing: -.1px;
 }
 .card-title .sub { font-size: 11px; font-weight: 400; color: var(--text-muted); }
 
-/* ── Grid ── */
+/* ── Grid ───────────────────────────────────────────────────────────────────── */
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
 .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
 .col-span-2 { grid-column: span 2; }
-@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .col-span-2 { grid-column: span 1; } }
+@media (max-width: 960px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } .col-span-2 { grid-column: span 1; } }
 
-/* ── Insight Strip ── */
-.insight-strip { display: flex; flex-direction: column; gap: 8px; }
+/* ── Insight strip ──────────────────────────────────────────────────────────── */
+.insight-strip { display: flex; flex-direction: column; gap: 10px; }
 .insight-item {
-  display: flex; align-items: flex-start; gap: 10px;
-  background: var(--accent-soft); border: 1px solid #c7d2fe;
-  border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13px; color: #3730a3;
+  display: flex; align-items: flex-start; gap: 12px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 12px 16px;
+  font-size: 13px; color: var(--text-secondary);
+  line-height: 1.5;
+  transition: border-left-color .2s, background .2s;
 }
-.insight-item .icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+.insight-item:hover { background: var(--surface3); border-left-color: var(--blue); }
+.insight-item .icon {
+  font-size: 12px; font-weight: 800;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 50%;
+  width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; margin-top: 1px;
+}
 
-/* ── Identity List ── */
+/* ── Identity list ──────────────────────────────────────────────────────────── */
 .identity-list { display: flex; flex-direction: column; gap: 8px; }
 .identity-row {
   display: flex; align-items: center; gap: 12px;
-  padding: 10px 14px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border); background: var(--surface);
-  transition: background .1s; cursor: pointer;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  transition: background .15s, border-color .15s;
+  cursor: pointer;
 }
-.identity-row:hover { background: var(--surface2); }
+.identity-row:hover { background: var(--surface3); border-color: var(--border-bright); }
 .identity-avatar {
-  width: 34px; height: 34px; border-radius: 50%;
-  background: var(--accent-soft); color: var(--accent);
-  font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-accent);
+  color: var(--accent);
+  font-weight: 800; font-size: 12px;
+  display: flex; align-items: center; justify-content: center;
   flex-shrink: 0; text-transform: uppercase;
 }
-.identity-avatar.sa { background: var(--purple-soft); color: var(--purple); }
+.identity-avatar.sa {
+  background: var(--purple-soft);
+  border-color: rgba(167,139,250,.3);
+  color: var(--purple);
+}
 .identity-info { flex: 1; min-width: 0; }
 .identity-name { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.identity-sub  { font-size: 11px; color: var(--text-muted); }
+.identity-sub  { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
 .identity-cost { text-align: right; }
 .identity-cost .amount { font-size: 14px; font-weight: 700; color: var(--text-primary); }
-.identity-cost .delta  { font-size: 11px; }
+.identity-cost .delta  { font-size: 11px; margin-top: 2px; }
 
-/* ── Query Cards ── */
+/* ── Query cards ────────────────────────────────────────────────────────────── */
 .query-card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px;
-  cursor: pointer; transition: box-shadow .15s;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
 }
-.query-card:hover { box-shadow: var(--shadow); }
+.query-card:hover { border-color: var(--border-bright); box-shadow: var(--shadow-sm); }
 .query-preview {
-  font-family: 'SF Mono', 'Fira Code', monospace;
+  font-family: 'SF Mono','Fira Code','JetBrains Mono',monospace;
   font-size: 11px; color: var(--text-secondary);
-  background: var(--surface2); border-radius: 6px;
-  padding: 8px 10px; margin: 8px 0;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px; margin: 8px 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.query-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.query-stat { font-size: 11px; color: var(--text-muted); }
-.query-stat strong { color: var(--text-primary); }
+.query-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.query-stat { font-size: 11.5px; color: var(--text-muted); }
+.query-stat strong { color: var(--text-secondary); font-weight: 600; }
 .opt-box {
-  margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px;
+  margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px;
   display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap;
 }
-.opt-icon { font-size: 18px; flex-shrink: 0; margin-top: 2px; }
+.opt-icon { font-size: 16px; flex-shrink: 0; margin-top: 2px; }
 .opt-body { flex: 1; min-width: 0; }
-.opt-action { font-size: 12px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; }
-.opt-alt { font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
-.opt-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.pill-savings { background: #dcfce7; color: #166534; }
-.pill-critical { background: #fee2e2; color: #991b1b; }
-.pill-high     { background: #fef3c7; color: #92400e; }
-.pill-medium   { background: #f0f9ff; color: #0c4a6e; }
-.pill-effort-low  { background: #f0fdf4; color: #15803d; }
-.pill-effort-med  { background: #fff7ed; color: #9a3412; }
-.pill-effort-high { background: #fef2f2; color: #b91c1c; }
-.savings-banner {
-  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
-  border: 1px solid #bbf7d0; border-radius: var(--radius);
-  padding: 12px 16px; margin-bottom: 16px;
-  display: flex; align-items: center; gap: 12px;
-}
-.savings-banner-num { font-size: 22px; font-weight: 800; color: #166534; }
-.savings-banner-label { font-size: 12px; color: #15803d; }
+.opt-action { font-size: 12.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
+.opt-alt { font-size: 11.5px; color: var(--text-secondary); line-height: 1.6; }
+.opt-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 
-/* ── Filter Bar ── */
-.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+/* ── Savings banner ─────────────────────────────────────────────────────────── */
+.savings-banner {
+  background: linear-gradient(135deg, rgba(0,229,160,.06) 0%, rgba(0,229,160,.04) 100%);
+  border: 1px solid rgba(0,229,160,.2);
+  border-radius: var(--radius);
+  padding: 16px 20px; margin-bottom: 20px;
+  display: flex; align-items: center; gap: 16px;
+}
+.savings-banner-num { font-size: 22px; font-weight: 800; color: var(--green); }
+.savings-banner-label { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+/* ── Filter bar ─────────────────────────────────────────────────────────────── */
+.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; align-items: center; }
+.filter-label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
 .filter-pill {
   padding: 5px 14px; border-radius: var(--radius-pill);
-  font-size: 12px; font-weight: 500; border: 1px solid var(--border);
-  background: var(--surface); color: var(--text-secondary);
+  font-size: 12px; font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--surface2); color: var(--text-secondary);
   cursor: pointer; transition: all .15s; white-space: nowrap;
 }
-.filter-pill:hover { border-color: var(--accent); color: var(--accent); }
-.filter-pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.filter-pill:hover { border-color: var(--border-bright); color: var(--text-primary); }
+.filter-pill.active {
+  background: var(--accent); color: #fff;
+  border-color: var(--accent);
+  box-shadow: 0 0 16px var(--accent-glow);
+}
 
-/* ── Table ── */
+/* ── Table ──────────────────────────────────────────────────────────────────── */
 .data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .data-table th {
-  padding: 9px 12px; text-align: left; font-size: 11px; font-weight: 600;
-  color: var(--text-muted); text-transform: uppercase; letter-spacing: .4px;
+  padding: 10px 14px; text-align: left;
+  font-size: 10.5px; font-weight: 600;
+  color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px;
   border-bottom: 1px solid var(--border); white-space: nowrap;
+  background: var(--surface2);
 }
-.data-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.data-table th:first-child { border-radius: 8px 0 0 8px; }
+.data-table th:last-child  { border-radius: 0 8px 8px 0; }
+.data-table td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .data-table tr:last-child td { border-bottom: none; }
 .data-table tr:hover td { background: var(--surface2); }
 .data-table .num { font-variant-numeric: tabular-nums; text-align: right; }
 
-/* ── Modal ── */
+/* ── Modal ──────────────────────────────────────────────────────────────────── */
 .modal-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,.4);
-  display: flex; align-items: center; justify-content: center;
-  z-index: 1000; display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.75);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: none; align-items: center; justify-content: center;
+  z-index: 1000;
 }
 .modal-overlay.open { display: flex; }
 .modal-box {
-  background: var(--surface); border-radius: var(--radius);
-  padding: 24px; max-width: 700px; width: 90%; max-height: 80vh;
-  overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.2);
+  background: var(--surface);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius-xl);
+  padding: 28px; max-width: 720px; width: 90%; max-height: 82vh;
+  overflow-y: auto; box-shadow: 0 24px 80px rgba(0,0,0,.8);
 }
-.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-.modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text-muted); }
+.modal-header {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;
+}
+.modal-close {
+  background: var(--surface2); border: 1px solid var(--border);
+  width: 32px; height: 32px; border-radius: 50%;
+  font-size: 16px; cursor: pointer; color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center;
+  transition: background .15s;
+}
+.modal-close:hover { background: var(--surface3); color: var(--text-primary); }
 .query-full {
-  font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px;
-  background: var(--surface2); border-radius: var(--radius-sm);
-  padding: 14px; white-space: pre-wrap; word-break: break-all;
+  font-family: 'SF Mono','Fira Code','JetBrains Mono',monospace; font-size: 12px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 16px; white-space: pre-wrap; word-break: break-all;
   max-height: 300px; overflow-y: auto; color: var(--text-secondary);
+  line-height: 1.6;
 }
 
-/* ── Loading ── */
+/* ── Loading / Error ────────────────────────────────────────────────────────── */
 .loading-state {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  height: 300px; gap: 12px; color: var(--text-muted);
+  height: 320px; gap: 14px; color: var(--text-muted);
+  font-size: 13px;
 }
 .spinner {
-  width: 32px; height: 32px; border: 3px solid var(--border);
-  border-top-color: var(--accent); border-radius: 50%;
-  animation: spin .7s linear infinite;
+  width: 32px; height: 32px;
+  border: 2.5px solid var(--surface3);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+  box-shadow: 0 0 16px var(--accent-glow);
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-
 .error-state {
-  background: var(--red-soft); border: 1px solid #fca5a5;
+  background: var(--red-soft);
+  border: 1px solid rgba(255,56,96,.25);
   border-radius: var(--radius); padding: 20px; margin: 20px 0;
-  color: var(--red); font-size: 13px; text-align: center;
+  color: var(--red); font-size: 13px; text-align: center; line-height: 1.6;
 }
 
-/* ── Sparkline canvas ── */
-.sparkline { display: inline-block; vertical-align: middle; }
-
-/* ── Rank number ── */
+/* ── Rank number ────────────────────────────────────────────────────────────── */
 .rank-num {
   width: 22px; height: 22px; border-radius: 50%;
-  background: var(--surface2); color: var(--text-muted);
-  font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  background: var(--surface3); color: var(--text-muted);
+  font-size: 10px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
 .rank-num.top { background: var(--yellow-soft); color: var(--yellow); }
 
-/* ── Footer ── */
-.dash-footer {
-  text-align: center; padding: 20px; font-size: 11px; color: var(--text-muted);
-  border-top: 1px solid var(--border); margin-top: 32px;
-}
-
-/* ── Section heading ── */
+/* ── Section label ──────────────────────────────────────────────────────────── */
 .section-label {
-  font-size: 11px; font-weight: 700; color: var(--text-muted);
-  text-transform: uppercase; letter-spacing: .5px; margin-bottom: 10px;
+  font-size: 10.5px; font-weight: 700; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: .6px; margin-bottom: 12px;
 }
 
-/* ── Governance alert bar ── */
+/* ── Governance alert bar ───────────────────────────────────────────────────── */
 .gov-bar {
-  background: var(--yellow-soft); border: 1px solid #fcd34d;
-  border-radius: var(--radius-sm); padding: 10px 14px;
-  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
-  font-size: 12px; color: #92400e;
+  background: var(--yellow-soft);
+  border: 1px solid rgba(255,181,71,.25);
+  border-radius: var(--radius-sm); padding: 12px 16px;
+  display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+  font-size: 12.5px; color: var(--yellow); line-height: 1.4;
 }
+
+/* ── Footer ─────────────────────────────────────────────────────────────────── */
+.dash-footer {
+  text-align: center; padding: 24px 32px; font-size: 11px; color: var(--text-muted);
+  border-top: 1px solid var(--border); margin-top: 40px; line-height: 1.7;
+}
+.dash-footer code { color: var(--text-secondary); font-size: 10.5px; }
+
+/* ── Sparkline ──────────────────────────────────────────────────────────────── */
+.sparkline { display: inline-block; vertical-align: middle; }
+
+/* ── SQL details ────────────────────────────────────────────────────────────── */
+details summary {
+  font-size: 11px; font-weight: 600; color: var(--green);
+  cursor: pointer; user-select: none;
+  list-style: none; display: flex; align-items: center; gap: 4px;
+}
+details summary::-webkit-details-marker { display: none; }
+details[open] summary::before { content: '▾ '; }
+details:not([open]) summary::before { content: '▸ '; }
+
+/* ── Scrollbar ──────────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--border-bright); }
 </style>
 </head>
 <body>
 
-<!-- Header -->
+<!-- ── Header ─────────────────────────────────────────────────────────────── -->
 <header class="app-header">
-  <div class="app-title">BigQuery <span>Cost Intelligence</span></div>
+  <div class="header-left">
+    <div class="radix-mark">
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M2 2 L16 16" stroke="#005dff" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M16 2 L9 9" stroke="#005dff" stroke-width="2.8" stroke-linecap="round"/>
+        <path d="M9 9 L2 16" stroke="#005dff" stroke-width="2.8" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="wordmark">
+      <span class="wordmark-brand">Radix</span>
+      <span class="wordmark-product">Cost Intelligence</span>
+    </div>
+    <div class="header-divider"></div>
+    <span style="font-size:11px;color:var(--text-muted);font-weight:500">BigQuery</span>
+  </div>
   <div class="header-meta">
     <div class="refresh-badge" id="refresh-badge">
       <div class="refresh-dot stale" id="refresh-dot"></div>
       <span id="refresh-label">Loading…</span>
     </div>
-    <button onclick="loadData(true)" style="
-      font-size:12px; padding:5px 14px; border-radius:999px;
-      background:var(--accent); color:#fff; border:none; cursor:pointer; font-weight:600;
-    ">↺ Refresh</button>
+    <button class="btn-refresh" onclick="loadData(true)">↺ Refresh</button>
   </div>
 </header>
 
-<!-- Tab Nav -->
+<!-- ── Tab nav ────────────────────────────────────────────────────────────── -->
 <nav class="tab-nav">
   <button class="tab-btn active" onclick="switchTab('exec', this)">Executive Overview</button>
   <button class="tab-btn" onclick="switchTab('iam', this)">IAM Drilldown</button>
   <button class="tab-btn" onclick="switchTab('query', this)">Query Explorer</button>
 </nav>
 
-<!-- ══════════════════════════════════════════════════ -->
-<!-- PAGE 1: EXECUTIVE OVERVIEW                        -->
-<!-- ══════════════════════════════════════════════════ -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- PAGE 1: EXECUTIVE OVERVIEW                                                -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
 <div class="page active" id="page-exec">
-  <div id="exec-loading" class="loading-state"><div class="spinner"></div><div>Loading dashboard data…</div></div>
+  <div id="exec-loading" class="loading-state">
+    <div class="spinner"></div>
+    <div>Loading dashboard data…</div>
+  </div>
   <div id="exec-content" style="display:none">
 
     <!-- KPI Strip -->
     <div class="kpi-strip" id="kpi-strip"></div>
 
-    <!-- Row 1: Trend + Drivers -->
-    <div class="grid-2" style="margin-bottom:16px">
-      <div class="card col-span-2" id="trend-card">
-        <div class="card-title">Monthly BigQuery spend <span class="sub" id="trend-months"></span></div>
-        <canvas id="trend-chart" height="90"></canvas>
+    <!-- Trend chart (full width) -->
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-title">
+        Monthly BigQuery Spend
+        <span class="sub" id="trend-months"></span>
       </div>
+      <canvas id="trend-chart" height="88"></canvas>
     </div>
 
+    <!-- Drivers + Spikes -->
     <div class="grid-2" style="margin-bottom:16px">
-      <!-- Top cost drivers -->
       <div class="card">
         <div class="card-title">Top cost drivers this month</div>
         <div class="identity-list" id="top-drivers-list"></div>
       </div>
-      <!-- Top spike contributors -->
       <div class="card">
-        <div class="card-title">Largest month-over-month increases</div>
+        <div class="card-title">Largest MoM increases</div>
         <div class="identity-list" id="top-spikes-list"></div>
       </div>
     </div>
 
-    <!-- Insight strip -->
+    <!-- Insights -->
     <div class="card" style="margin-bottom:16px">
-      <div class="card-title">Key insights <span class="sub">Auto-generated from data</span></div>
+      <div class="card-title">
+        Key Insights
+        <span class="sub">Auto-generated from data</span>
+      </div>
       <div class="insight-strip" id="insight-strip"></div>
     </div>
 
-    <!-- Governance governance bar -->
+    <!-- Gov alert -->
     <div id="gov-alert-bar"></div>
 
   </div>
 </div>
 
-<!-- ══════════════════════════════════════════════════ -->
-<!-- PAGE 2: IAM DRILLDOWN                             -->
-<!-- ══════════════════════════════════════════════════ -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- PAGE 2: IAM DRILLDOWN                                                     -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
 <div class="page" id="page-iam">
-  <div id="iam-loading" class="loading-state"><div class="spinner"></div><div>Loading…</div></div>
+  <div id="iam-loading" class="loading-state">
+    <div class="spinner"></div><div>Loading…</div>
+  </div>
   <div id="iam-content" style="display:none">
 
-    <!-- Filters -->
     <div class="filter-bar" id="iam-filters">
-      <span style="font-size:12px;font-weight:600;color:var(--text-muted)">Month:</span>
+      <span class="filter-label">Month:</span>
       <div id="month-filters" style="display:flex;gap:6px;flex-wrap:wrap"></div>
-      <span style="font-size:12px;font-weight:600;color:var(--text-muted);margin-left:8px">Type:</span>
-      <button class="filter-pill active" data-type="all"   onclick="setTypeFilter('all',this)">All</button>
-      <button class="filter-pill"        data-type="human"           onclick="setTypeFilter('human',this)">Human</button>
+      <span class="filter-label" style="margin-left:6px">Type:</span>
+      <button class="filter-pill active" data-type="all"            onclick="setTypeFilter('all',this)">All</button>
+      <button class="filter-pill"        data-type="human"          onclick="setTypeFilter('human',this)">Human</button>
       <button class="filter-pill"        data-type="service_account" onclick="setTypeFilter('service_account',this)">Service Account</button>
     </div>
 
-    <div class="grid-2">
-      <!-- Identity table -->
-      <div class="card col-span-2">
-        <div class="card-title">All IAM identities <span class="sub" id="iam-count"></span></div>
-        <div style="overflow-x:auto">
-          <table class="data-table" id="iam-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Identity</th>
-                <th>Type</th>
-                <th class="num">Total Cost</th>
-                <th class="num">Queries</th>
-                <th class="num">Cost/Query</th>
-                <th class="num">MoM Δ</th>
-                <th>Tags</th>
-              </tr>
-            </thead>
-            <tbody id="iam-tbody"></tbody>
-          </table>
-        </div>
+    <div class="card">
+      <div class="card-title">
+        All IAM Identities
+        <span class="sub" id="iam-count"></span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="data-table" id="iam-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Identity</th>
+              <th>Type</th>
+              <th class="num">Total Cost</th>
+              <th class="num">Queries</th>
+              <th class="num">Cost / Query</th>
+              <th class="num">MoM Δ</th>
+              <th>Tags</th>
+            </tr>
+          </thead>
+          <tbody id="iam-tbody"></tbody>
+        </table>
       </div>
     </div>
+
   </div>
 </div>
 
-<!-- ══════════════════════════════════════════════════ -->
-<!-- PAGE 3: QUERY EXPLORER                            -->
-<!-- ══════════════════════════════════════════════════ -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
+<!-- PAGE 3: QUERY EXPLORER                                                    -->
+<!-- ══════════════════════════════════════════════════════════════════════════ -->
 <div class="page" id="page-query">
-  <div id="query-loading" class="loading-state"><div class="spinner"></div><div>Loading…</div></div>
+  <div id="query-loading" class="loading-state">
+    <div class="spinner"></div><div>Loading…</div>
+  </div>
   <div id="query-content" style="display:none">
 
-    <!-- Waste tag filters -->
     <div class="filter-bar" id="query-filters">
-      <span style="font-size:12px;font-weight:600;color:var(--text-muted)">Filter:</span>
+      <span class="filter-label">Filter:</span>
       <button class="filter-pill active" onclick="setQueryFilter('all',this)">All queries</button>
       <button class="filter-pill" onclick="setQueryFilter('repeated_culprit',this)">Repeated culprit</button>
       <button class="filter-pill" onclick="setQueryFilter('large_scan',this)">Large scan</button>
@@ -420,20 +632,20 @@ body { background: var(--bg); color: var(--text-primary); min-height: 100vh; }
   </div>
 </div>
 
-<!-- Footer -->
+<!-- ── Footer ─────────────────────────────────────────────────────────────── -->
 <div class="dash-footer">
-  User-level and query-level costs are allocated estimates derived from BigQuery job metadata (INFORMATION_SCHEMA.JOBS).<br>
-  Cost formula: <code>bytes_processed × $5/TB</code> · Cache hits excluded · Refreshes automatically every 30 min
+  Identity and query costs are allocated estimates derived from BigQuery job metadata (<code>INFORMATION_SCHEMA.JOBS</code>).<br>
+  Cost formula: <code>bytes_processed × $5/TB</code> · Cache hits excluded · Auto-refreshes every 30 min
 </div>
 
-<!-- Query Modal -->
+<!-- ── Query Modal ────────────────────────────────────────────────────────── -->
 <div class="modal-overlay" id="query-modal" onclick="closeModal(event)">
   <div class="modal-box">
     <div class="modal-header">
-      <strong style="font-size:14px">Full query text</strong>
+      <strong style="font-size:14px;letter-spacing:-.2px">Full Query</strong>
       <button class="modal-close" onclick="document.getElementById('query-modal').classList.remove('open')">✕</button>
     </div>
-    <div id="modal-meta" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+    <div id="modal-meta" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px"></div>
     <pre class="query-full" id="modal-query-text"></pre>
   </div>
 </div>
@@ -444,7 +656,7 @@ const DATA_URL = 'https://storage.googleapis.com/bq-cost-dash-radixbi/dashboard_
 const REFRESH_MS = 30 * 60 * 1000; // 30 min
 
 // ── State ──────────────────────────────────────────────────────────────────
-let D = null;           // full dataset
+let D = null;
 let trendChart = null;
 let iamMonthFilter = null;
 let iamTypeFilter = 'all';
@@ -461,7 +673,7 @@ const fmtPct  = v => (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
 const fmtNum  = v => v == null ? '0' : v.toLocaleString();
 const initials = name => name ? name.split(/[\s@._-]+/).filter(Boolean).slice(0,2).map(p=>p[0].toUpperCase()).join('') : '?';
 
-// ── Pill helper ─────────────────────────────────────────────────────────────
+// ── Pill helpers ────────────────────────────────────────────────────────────
 const deltaPill = (v, showVal=true) => {
   if (v === 0 || v == null) return '';
   const cls = v > 0 ? 'pill-up' : 'pill-down';
@@ -485,7 +697,7 @@ const typePill = t => t === 'service_account'
   ? `<span class="pill pill-purple">Service acct</span>`
   : `<span class="pill pill-blue">Human</span>`;
 
-// ── Data load ──────────────────────────────────────────────────────────────
+// ── Data load ───────────────────────────────────────────────────────────────
 async function loadData(manual = false) {
   const dot   = document.getElementById('refresh-dot');
   const label = document.getElementById('refresh-label');
@@ -518,7 +730,7 @@ function showError(msg) {
   });
 }
 
-// ── Render all pages ───────────────────────────────────────────────────────
+// ── Render all ──────────────────────────────────────────────────────────────
 function renderAll() {
   renderExec();
   if (document.getElementById('page-iam').classList.contains('active')) renderIAM();
@@ -534,7 +746,7 @@ function renderExec() {
 
   const m = D.mom_change_pct;
 
-  // ── KPI strip ──
+  // KPI strip
   const kpis = [
     { label: 'Total spend ' + D.latest_month, value: fmtUSD(D.total_cost),
       delta: m, sub: m !== 0 ? `vs ${D.prev_month}` : 'no prior month' },
@@ -561,7 +773,7 @@ function renderExec() {
       </div>
     </div>`).join('');
 
-  // ── Monthly trend chart ──
+  // Trend chart
   const trend = D.monthly_trend;
   document.getElementById('trend-months').textContent = trend.length + ' months';
 
@@ -570,12 +782,16 @@ function renderExec() {
 
   if (trendChart) trendChart.destroy();
   const ctx = document.getElementById('trend-chart').getContext('2d');
-  // Pre-compute MoM % for each point
   const momPct = costs.map((c, i) => {
     if (i === 0) return null;
     const prev = costs[i - 1];
     return prev > 0 ? ((c - prev) / prev * 100) : null;
   });
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 260);
+  gradient.addColorStop(0, 'rgba(0,93,255,.28)');
+  gradient.addColorStop(0.6, 'rgba(0,93,255,.06)');
+  gradient.addColorStop(1,   'rgba(0,93,255,0)');
 
   trendChart = new Chart(ctx, {
     type: 'line',
@@ -585,14 +801,16 @@ function renderExec() {
       datasets: [{
         label: 'Monthly cost ($)',
         data: costs,
-        borderColor: '#4f46e5',
-        backgroundColor: 'rgba(79,70,229,.08)',
+        borderColor: '#005dff',
+        backgroundColor: gradient,
         borderWidth: 2.5,
         pointRadius: 5,
-        pointHoverRadius: 7,
-        pointBackgroundColor: '#4f46e5',
+        pointHoverRadius: 8,
+        pointBackgroundColor: '#005dff',
+        pointBorderColor: '#0d0d1f',
+        pointBorderWidth: 2,
         fill: true,
-        tension: 0.35,
+        tension: 0.4,
       }]
     },
     options: {
@@ -601,12 +819,17 @@ function renderExec() {
       plugins: {
         legend: { display: false },
         tooltip: {
+          backgroundColor: '#1a1a3a',
+          borderColor: 'rgba(255,255,255,.1)',
+          borderWidth: 1,
+          titleColor: '#eceeff',
+          bodyColor: '#8888aa',
+          padding: 10,
+          cornerRadius: 10,
           callbacks: { label: ctx => ' ' + fmtUSD(ctx.parsed.y) }
         },
         datalabels: {
-          align: 'top',
-          anchor: 'end',
-          offset: 6,
+          align: 'top', anchor: 'end', offset: 6,
           formatter: (value, ctx) => {
             const i = ctx.dataIndex;
             const pct = momPct[i];
@@ -618,25 +841,29 @@ function renderExec() {
           color: (ctx) => {
             const i = ctx.dataIndex;
             const pct = momPct[i];
-            if (pct === null) return '#4f46e5';
-            return pct > 0 ? '#dc2626' : '#16a34a';
+            if (pct === null) return '#005dff';
+            return pct > 0 ? '#ff3860' : '#00e5a0';
           },
           font: { weight: 'bold', size: 11 },
-          textAlign: 'center',
-          clip: false,
+          textAlign: 'center', clip: false,
         }
       },
       scales: {
         y: {
-          ticks: { callback: v => fmtUSD(v), font: { size: 11 } },
-          grid: { color: '#f1f3f9' }
+          ticks: { callback: v => fmtUSD(v), font: { size: 11 }, color: '#8888aa' },
+          grid: { color: 'rgba(255,255,255,.05)' },
+          border: { color: 'rgba(255,255,255,.04)', dash: [3,3] }
         },
-        x: { ticks: { font: { size: 11 } }, grid: { display: false } }
+        x: {
+          ticks: { font: { size: 11 }, color: '#8888aa' },
+          grid: { display: false },
+          border: { color: 'rgba(255,255,255,.04)' }
+        }
       }
     }
   });
 
-  // ── Top drivers ──
+  // Top drivers
   document.getElementById('top-drivers-list').innerHTML = D.top_identities.slice(0,6).map((u,i) => `
     <div class="identity-row">
       <div class="rank-num ${i<3?'top':''}">${i+1}</div>
@@ -651,16 +878,15 @@ function renderExec() {
       </div>
     </div>`).join('');
 
-  // ── Top spikes ──
+  // Top spikes
   document.getElementById('top-spikes-list').innerHTML = (D.top_spikes.length
     ? D.top_spikes.slice(0,6)
     : D.top_identities.slice(0,6)
   ).map((u,i) => {
-    const delta = u.mom_delta ?? (u.mom_delta || 0);
+    const delta = u.mom_delta ?? 0;
     const name  = u.display_name;
     const team  = u.team || u.team_name || '';
     const cost  = u.cur_cost ?? u.total_cost;
-    const pct   = u.mom_pct ?? u.mom_pct;
     return `
     <div class="identity-row">
       <div class="rank-num ${i<3?'top':''}">${i+1}</div>
@@ -676,11 +902,14 @@ function renderExec() {
     </div>`;
   }).join('');
 
-  // ── Insights ──
-  document.getElementById('insight-strip').innerHTML = D.insights.map(ins => `
-    <div class="insight-item"><div class="icon">→</div><div>${ins}</div></div>`).join('');
+  // Insights
+  document.getElementById('insight-strip').innerHTML = D.insights.map((ins,i) => `
+    <div class="insight-item">
+      <div class="icon">${i+1}</div>
+      <div>${ins}</div>
+    </div>`).join('');
 
-  // ── Gov bar ──
+  // Gov bar
   if (D.savings_estimate > 0) {
     document.getElementById('gov-alert-bar').innerHTML = `
       <div class="gov-bar">
@@ -697,7 +926,6 @@ function renderIAM() {
   document.getElementById('iam-loading').style.display = 'none';
   document.getElementById('iam-content').style.display = 'block';
 
-  // Build month filter pills
   const months = [...new Set(D.all_identity_months.map(r => r.month))].sort();
   if (!iamMonthFilter) iamMonthFilter = D.latest_month;
 
@@ -727,7 +955,6 @@ function renderIAMTable() {
   if (iamTypeFilter !== 'all') rows = rows.filter(r => r.identity_type === iamTypeFilter);
   rows = [...rows].sort((a,b) => b.total_cost - a.total_cost);
 
-  // Compute MoM for table
   const prevRows = D.all_identity_months.filter(r => r.month === D.prev_month);
   const prevMap  = Object.fromEntries(prevRows.map(r => [r.email, r.total_cost]));
 
@@ -745,11 +972,11 @@ function renderIAMTable() {
     return `<tr>
       <td><div class="rank-num ${i<3?'top':''}" style="margin:auto">${i+1}</div></td>
       <td>
-        <div style="display:flex;align-items:center;gap:8px">
-          <div class="identity-avatar ${r.identity_type==='service_account'?'sa':''}" style="width:28px;height:28px;font-size:11px">${initials(r.display_name)}</div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="identity-avatar ${r.identity_type==='service_account'?'sa':''}" style="width:30px;height:30px;font-size:11px">${initials(r.display_name)}</div>
           <div>
-            <div style="font-weight:600;font-size:12.5px">${r.display_name}</div>
-            <div style="font-size:11px;color:var(--text-muted)">${r.email}</div>
+            <div style="font-weight:600;font-size:13px">${r.display_name}</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:1px">${r.email}</div>
           </div>
         </div>
       </td>
@@ -797,11 +1024,10 @@ function renderQueryList() {
   let queries = [...D.top_queries];
   if (queryWasteFilter !== 'all') queries = queries.filter(q => q.waste_tag === queryWasteFilter);
 
-  // Savings banner
   const totalSavings = D.total_potential_savings || queries.reduce((s,q)=>s+(q.optimization?.estimated_savings||0),0);
   const banner = totalSavings > 0 ? `
     <div class="savings-banner">
-      <span style="font-size:24px">💡</span>
+      <span style="font-size:26px">💡</span>
       <div>
         <div class="savings-banner-num">~${fmtUSD(totalSavings)} potential savings</div>
         <div class="savings-banner-label">Estimated across ${queries.length} expensive query patterns — based on optimization recommendations below</div>
@@ -811,11 +1037,11 @@ function renderQueryList() {
   document.getElementById('query-list').innerHTML = banner + (queries.map((q, i) => {
     const opt = q.optimization || {};
     const bulletsHtml = (opt.bullets||[]).map(b =>
-      `<li style="margin-bottom:4px">${escHtml(b)}</li>`).join('');
+      `<li style="margin-bottom:5px">${escHtml(b)}</li>`).join('');
     const sqlHtml = opt.sql_example
-      ? `<details style="margin-top:8px">
-           <summary style="font-size:11px;font-weight:600;color:#15803d;cursor:pointer;user-select:none">Show SQL example</summary>
-           <pre style="margin:6px 0 0;font-size:10.5px;background:#f0fff4;border:1px solid #bbf7d0;border-radius:6px;padding:10px;overflow-x:auto;white-space:pre;color:#14532d">${escHtml(opt.sql_example)}</pre>
+      ? `<details style="margin-top:10px">
+           <summary>Show SQL example</summary>
+           <pre style="margin:8px 0 0;font-size:10.5px;background:#0a0a1e;border:1px solid rgba(0,229,160,.18);border-radius:8px;padding:12px;overflow-x:auto;white-space:pre;color:#00e5a0;line-height:1.6">${escHtml(opt.sql_example)}</pre>
          </details>` : '';
 
     const optSection = opt.headline ? `
@@ -823,11 +1049,11 @@ function renderQueryList() {
         <div class="opt-icon">${optIcon(opt.priority)}</div>
         <div class="opt-body">
           <div class="opt-action">${escHtml(opt.headline)}</div>
-          <ul style="margin:6px 0 0 0;padding-left:18px;font-size:11.5px;color:var(--text-secondary);line-height:1.6">
+          <ul style="margin:6px 0 0;padding-left:18px;font-size:11.5px;color:var(--text-secondary);line-height:1.65">
             ${bulletsHtml}
           </ul>
           ${sqlHtml}
-          <div class="opt-pills" style="margin-top:8px">
+          <div class="opt-pills">
             ${optPriorityPill(opt.priority)}
             ${optEffortPill(opt.effort)}
             <span class="pill pill-savings" style="font-size:10px">Save ~${fmtUSD(opt.estimated_savings)} (${opt.savings_pct}%)</span>
@@ -837,12 +1063,11 @@ function renderQueryList() {
 
     return `
     <div class="query-card">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px">
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
             <div class="rank-num ${i<3?'top':''}">${i+1}</div>
-            <strong style="font-size:13px">${q.primary_user}</strong>
-
+            <strong style="font-size:13px;color:var(--text-primary)">${q.primary_user}</strong>
             ${wastePill(q.waste_tag)}
           </div>
           <div class="query-preview" style="cursor:pointer" onclick="openModal(${i})" title="Click to see full query">${escHtml(q.query_preview)}…</div>
@@ -860,13 +1085,13 @@ function renderQueryList() {
         </div>
         <div style="text-align:right;flex-shrink:0">
           <div style="font-size:20px;font-weight:800;color:var(--text-primary)">${fmtUSD(q.total_cost)}</div>
-          <div style="font-size:11px;color:var(--text-muted)">${fmtNum(q.execution_count)}× executed</div>
-          <button onclick="openModal(${i})" style="margin-top:6px;font-size:10px;padding:3px 10px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--text-secondary)">View SQL</button>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px">${fmtNum(q.execution_count)}× executed</div>
+          <button onclick="openModal(${i})" style="margin-top:8px;font-size:10.5px;padding:4px 12px;border-radius:20px;border:1px solid var(--border);background:var(--surface2);cursor:pointer;color:var(--text-secondary);transition:all .15s" onmouseover="this.style.borderColor='var(--border-bright)'" onmouseout="this.style.borderColor='var(--border)'">View SQL</button>
         </div>
       </div>
       ${optSection}
     </div>`;
-  }).join('') || '<div style="padding:40px;text-align:center;color:var(--text-muted)">No queries match this filter.</div>');
+  }).join('') || '<div style="padding:48px;text-align:center;color:var(--text-muted);font-size:13px">No queries match this filter.</div>');
 }
 
 function openModal(idx) {
@@ -876,19 +1101,19 @@ function openModal(idx) {
   if (!q) return;
   document.getElementById('modal-query-text').textContent = q.full_query || q.representative_query || q.query_preview || '(query text not available)';
   const opt = q.optimization || {};
-  const modalBullets = (opt.bullets||[]).map(b => `<li style="margin-bottom:5px">${escHtml(b)}</li>`).join('');
+  const modalBullets = (opt.bullets||[]).map(b => `<li style="margin-bottom:6px">${escHtml(b)}</li>`).join('');
   const modalSql = opt.sql_example
-    ? `<div style="margin-top:10px">
-         <div style="font-size:10px;font-weight:700;color:#166534;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">SQL Example</div>
-         <pre style="font-size:10.5px;background:#f0fff4;border:1px solid #bbf7d0;border-radius:6px;padding:10px;overflow-x:auto;white-space:pre;color:#14532d;margin:0">${escHtml(opt.sql_example)}</pre>
+    ? `<div style="margin-top:12px">
+         <div style="font-size:10px;font-weight:700;color:var(--green);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">SQL Example</div>
+         <pre style="font-size:10.5px;background:#0a0a1e;border:1px solid rgba(0,229,160,.18);border-radius:10px;padding:14px;overflow-x:auto;white-space:pre;color:#00e5a0;margin:0;line-height:1.6">${escHtml(opt.sql_example)}</pre>
        </div>` : '';
   const optHtml = opt.headline ? `
-    <div style="margin-top:16px;padding:14px;background:#f0fdf4;border-radius:10px;border:1px solid #bbf7d0">
-      <div style="font-size:10px;font-weight:700;color:#166534;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px">Optimization Recommendation</div>
-      <div style="font-size:13px;font-weight:700;color:#15803d;margin-bottom:8px">${escHtml(opt.headline)}</div>
-      <ul style="margin:0 0 10px 0;padding-left:18px;font-size:12px;color:#166534;line-height:1.7">${modalBullets}</ul>
+    <div style="margin-top:18px;padding:16px;background:rgba(0,229,160,.05);border-radius:12px;border:1px solid rgba(0,229,160,.15)">
+      <div style="font-size:10px;font-weight:700;color:var(--green);margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px">Optimization Recommendation</div>
+      <div style="font-size:13.5px;font-weight:700;color:var(--text-primary);margin-bottom:10px">${escHtml(opt.headline)}</div>
+      <ul style="margin:0 0 12px;padding-left:18px;font-size:12.5px;color:var(--text-secondary);line-height:1.75">${modalBullets}</ul>
       ${modalSql}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">
         ${optPriorityPill(opt.priority)}
         ${optEffortPill(opt.effort)}
         <span class="pill pill-savings" style="font-size:10px">~${fmtUSD(opt.estimated_savings)} savings (${opt.savings_pct}%)</span>
@@ -909,7 +1134,7 @@ function closeModal(e) {
   if (e.target.id === 'query-modal') document.getElementById('query-modal').classList.remove('open');
 }
 
-// ── Tab switching ──────────────────────────────────────────────────────────
+// ── Tab switching ───────────────────────────────────────────────────────────
 function switchTab(tab, btn) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -921,10 +1146,10 @@ function switchTab(tab, btn) {
   if (tab === 'query') renderQueryExplorer();
 }
 
-// ── Utils ──────────────────────────────────────────────────────────────────
+// ── Utils ───────────────────────────────────────────────────────────────────
 const escHtml = s => (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
-// ── Boot ───────────────────────────────────────────────────────────────────
+// ── Boot ────────────────────────────────────────────────────────────────────
 loadData();
 setInterval(() => loadData(), REFRESH_MS);
 </script>
